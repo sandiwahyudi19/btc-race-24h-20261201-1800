@@ -43,6 +43,7 @@ import { runBars, type BarsState, type Batch, type OrderInput } from './vendor/m
 const FAST_BARS = 60; // fast EMA length, in bars
 const SLOW_BARS = 120; // slow EMA length, in bars
 const CONFIRM_BARS = 3; // consecutive closes fast must lead slow before entry
+const ENTRY_GAP_BPS = 10; // fast EMA must lead slow by at least this (bps) at entry
 const TRAIL_BPS = 200; // exit when the close is this far (bps) under the peak
 const SIZE_BPS = 9500; // buy 95% of equity in one order
 const MIN_CLOSES = SLOW_BARS + 10; // closes of history before the first trade
@@ -141,8 +142,11 @@ await runBars({
 
     // Flat: enter only on a confirmed slow uptrend — fast EMA leading
     // slow for CONFIRM_BARS closes, with the close above the slow EMA.
-    // A single-bar flicker of the fast EMA is not an entry.
-    if (confirmStreak >= CONFIRM_BARS && fastEma > slowEma) {
+    // A single-bar flicker of the fast EMA is not an entry. The lead
+    // must also clear a small gap (ENTRY_GAP_BPS): a fast EMA that only
+    // just edges above the slow one is still chop, and paying a full
+    // round trip of costs to enter it gives the edge back.
+    if (confirmStreak >= CONFIRM_BARS && fastEma > slowEma * (1 + ENTRY_GAP_BPS / 10000)) {
       const amount = buyNotional(state, sym);
       if (amount < minNotional) return [];
       return [{ side: 'buy', symbol: sym, notional_quote_units: amount, max_slippage_bps: MAX_SLIPPAGE_BPS }];
